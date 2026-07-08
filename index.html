@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cổng Đăng Ký Nguyện Vọng - HCMUS</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        /* GIAO DIỆN NỀN ĐỘNG MÀU MÈ VÀ BẮT MẮT */
+        body { 
+            font-family: 'Segoe UI', Arial, sans-serif; 
+            /* Nền gradient chuyển màu thiên nhiên tươi mát */
+            background: linear-gradient(135deg, #a8ff78, #78ffd6); 
+            margin: 0; 
+            padding: 15px; 
+            display: flex; 
+            justify-content: center; 
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Tạo hiệu ứng lá cây rơi động (Animation) */
+        .leaf-particle {
+            position: fixed;
+            top: -20px;
+            pointer-events: none;
+            animation: fall linear infinite;
+            font-size: 20px;
+            opacity: 0.7;
+            z-index: 0;
+        }
+        @keyframes fall {
+            0% { transform: translateY(0) rotate(0deg); left: var(--start-x); }
+            100% { transform: translateY(105vh) rotate(360deg); left: var(--end-x); }
+        }
+
+        .main-layout { width: 100%; max-width: 1100px; z-index: 1; position: relative; }
+        
+        /* Thẻ thống kê trên đầu */
+        .top-stats { display: flex; gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(5px); padding: 15px 20px; border-radius: 12px; flex: 1; box-shadow: 0 4px 15px rgba(0,0,0,0.05); text-align: center; border-top: 5px solid #1a73e8; }
+        .stat-card.online { border-top-color: #2e7d32; }
+        .stat-num { font-size: 26px; font-weight: bold; color: #222; margin-top: 5px; }
+
+        .content-grid { display: flex; gap: 20px; flex-wrap: wrap; }
+        
+        /* Làm mờ nền hộp (Glassmorphism) nhìn cực sang trọng */
+        .panel-form { background: rgba(255, 255, 255, 0.92); padding: 25px; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); flex: 1; min-width: 340px; height: fit-content; }
+        .panel-list { background: rgba(255, 255, 255, 0.92); padding: 25px; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); flex: 1.5; min-width: 450px; }
+        
+        h2 { color: #0f52ba; margin-top: 0; font-size: 20px; text-transform: uppercase; letter-spacing: 0.5px; text-shadow: 1px 1px 2px rgba(0,0,0,0.05); }
+        
+        /* Hộp cảnh báo thắt chặt */
+        .warning-text { background: #fff3e0; color: #b78103; padding: 12px; border-radius: 8px; font-size: 13px; font-weight: bold; border-left: 5px solid #ff9800; margin-bottom: 15px; line-height: 1.4; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 6px; color: #333; font-size: 14px; }
+        
+        /* Ô nhập liệu nổi bật */
+        input, select { width: 100%; padding: 11px; border: 2px solid #bdc3c7; border-radius: 8px; box-sizing: border-box; font-size: 15px; transition: 0.3s; }
+        input:focus, select:focus { border-color: #1a73e8; outline: none; background: #fffff0; }
+        
+        /* Nút bấm lớn bắt mắt */
+        button { width: 100%; padding: 14px; background: linear-gradient(to right, #1a73e8, #0f52ba); border: none; color: white; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 10px rgba(26,115,232,0.3); transition: 0.2s; }
+        button:hover { background: linear-gradient(to right, #1557b0, #0c4396); transform: translateY(-1px); }
+        button:disabled { background: #bdc3c7 !important; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+        /* Bảng hiển thị công khai */
+        .table-wrapper { overflow-x: auto; margin-top: 15px; max-height: 480px; overflow-y: auto; border-radius: 8px; border: 1px solid #ddd; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; background: white; }
+        th { background-color: #0f52ba; color: white; padding: 12px 10px; position: sticky; top: 0; }
+        td { padding: 11px 10px; border-bottom: 1px solid #eee; }
+        tr:nth-child(even) { background-color: #f9fbf9; }
+        tr:hover { background-color: #f1f8ff; }
+        .rank-badge { background: #ff9800; color: white; padding: 3px 7px; border-radius: 5px; font-weight: bold; font-size: 12px; }
+        .btn-xoa { background: #d32f2f; color: white; padding: 5px 9px; font-size: 12px; border-radius: 5px; border: none; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="main-layout">
+    
+    <div class="top-stats">
+        <div class="stat-card online">
+            <div style="color: #2e7d32; font-weight: bold; font-size: 13px;">🟢 ĐANG ONLINE TRÊN WEB</div>
+            <div class="stat-num" id="countOnline">1</div>
+        </div>
+        <div class="stat-card">
+            <div style="color: #0f52ba; font-weight: bold; font-size: 13px;">📋 TỔNG SỐ HỒ SƠ CHÍNH THỨC</div>
+            <div class="stat-num" id="countRegistered">0</div>
+        </div>
+    </div>
+
+    <div class="content-grid">
+        <div class="panel-form">
+            <h2>Nộp Nguyện Vọng Thử</h2>
+            <div class="warning-text">
+                🔒 HỆ THỐNG BẢO MẬT NGHIÊM NGẶT:<br>
+                Mỗi thiết bị mạng và mỗi mã số chỉ được nhập đúng 1 lần duy nhất. Kiểm tra kỹ điểm số trước khi bấm gửi!
+            </div>
+            
+            <div id="formDangKy">
+                <div class="form-group">
+                    <label>Họ và Tên (Tự động in hoa):</label>
+                    <input type="text" id="hoTen" placeholder="NGUYỄN VĂN A" required oninput="this.value = this.value.toUpperCase()">
+                </div>
+                <div class="form-group">
+                    <label>Số định danh (CCCD/SĐT để khóa spam chống trùng):</label>
+                    <input type="text" id="DinhDanh" placeholder="Mã số định danh chống trùng" required>
+                </div>
+                <div class="form-group">
+                    <label>Chọn Ngành Xét Tuyển:</label>
+                    <select id="nganhChon" onchange="hienThiDiemSanNhanh()">
+                        </select>
+                </div>
+                <div class="form-group">
+                    <label>Nhập điểm xét tuyển cuối cùng (Thang 100):</label>
+                    <input type="number" id="diemNhap" step="0.01" placeholder="Ví dụ: 82.45" min="0" max="100" required>
+                    <div id="ghiChuSan" style="font-size: 12px; color: #555; margin-top: 5px; font-style: italic; font-weight: 500;"></div>
+                </div>
+                <button id="btnSubmit" onclick="xuLyNopHoSoSieuBaoMat()">XÁC NHẬN NỘP HỒ SƠ</button>
+            </div>
+        </div>
+
+        <div class="panel-list">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2>Bảng Xếp Hạng Thực Tế</h2>
+                <span onclick="moQuyenQuanTri()" style="font-size: 12px; color: transparent; cursor: pointer; user-select: none;">[Admin]</span>
+            </div>
+            
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th width="12%">Hạng</th>
+                            <th width="33%">Họ và Tên</th>
+                            <th width="38%">Ngành Chọn</th>
+                            <th width="17%">Điểm Số</th>
+                            <th class="col-admin" style="display:none;" width="10%">Xử lý</th>
+                        </tr>
+                    </thead>
+                    <tbody id="danhSachThiSinh">
+                        <tr><td colspan="4" style="text-align: center; color: #666; padding: 20px;">Đang kết nối cơ sở dữ liệu an toàn...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ======= CẤU HÌNH SUPABASE (Thay thông tin dự án cá nhân của bạn vào đây) =======
+    const SUPABASE_URL = "https://THAY_LINK_PROJECT_CỦA_BẠN.supabase.co";
+    const SUPABASE_KEY = "THAY_MÃ_ANON_API_KEY_CỦA_BẠN";
+    const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let laQuanTriVien = false;
+
+    const danhSachNganh = {
+        "7480201_NN":  { ten: "Nhóm ngành Máy tính và CNTT", diemSan: 80.0 },
+        "7480101_TT":  { ten: "Khoa học máy tính (Tiên tiến - APCS)", diemSan: 80.0 },
+        "7480107":     { ten: "Trí tuệ nhân tạo (AI)", diemSan: 80.0 },
+        "7480103_CLC": { ten: "Kỹ thuật phần mềm (Chất lượng cao)", diemSan: 78.0 },
+        "7420201":     { ten: "Công nghệ Sinh học", diemSan: 65.0 },
+        "7440112":     { ten: "Hóa học", diemSan: 65.0 },
+        "7420101_TA":  { ten: "Sinh học (Tăng cường Tiếng Anh)", diemSan: 56.0 },
+        "7440301":     { ten: "Khoa học Môi trường", diemSan: 56.0 },
+        "7440201_NN":  { ten: "Nhóm ngành Địa chất học, Kinh tế đất đai", diemSan: 56.0 }
+    };
+
+    window.onload = function() {
+        taoHieuUngCayCanhRoi(); // Kích hoạt ảnh nền động lá cây rơi
+        
+        if (localStorage.getItem("da_khoa_ho_so_he_thong") === "true") {
+            niemPhongForm();
+        }
+        
+        const select = document.getElementById("nganhChon");
+        for (let key in danhSachNganh) {
+            let option = document.createElement("option");
+            option.value = key;
+            option.text = danhSachNganh[key].ten;
+            select.appendChild(option);
+        }
+        hienThiDiemSanNhanh();
+        
+        taiDuLieuXepHanhRealtime();
+        khoiTaoDemNguoiOnline();
+    }
+
+    // TỰ ĐỘNG TẠO HÌNH ẢNH LÁ CÂY CANH RƠI ĐỘNG TRÊN NỀN WEB
+    function taoHieuUngCayCanhRoi() {
+        const laCay = ['🍁', '🍃', '🌿', '🌱'];
+        for (let i = 0; i < 15; i++) {
+            let p = document.createElement('div');
+            p.className = 'leaf-particle';
+            p.innerText = laCay[Math.floor(Math.random() * laCay.length)];
+            p.style.setProperty('--start-x', Math.random() * 100 + 'vw');
+            p.style.setProperty('--end-x', Math.random() * 100 + 'vw');
+            p.style.animationDuration = (Math.random() * 6 + 4) + 's';
+            p.style.animationDelay = (Math.random() * 5) + 's';
+            document.body.appendChild(p);
+        }
+    }
+
+    function hienThiDiemSanNhanh() {
+        const maNganh = document.getElementById("nganhChon").value;
+        document.getElementById("ghiChuSan").innerText = `*Ngành này yêu cầu điểm thực tế từ ${danhSachNganh[maNganh].diemSan}đ trở lên.`;
+    }
+
+    function niemPhongForm() {
+        document.getElementById("formDangKy").innerHTML = `<div style="text-align:center; color: #c62828; font-weight:bold; padding: 25px; background: #ffebee; border-radius: 10px; border: 2px dashed #ef9a9a;">
+            🔒 THIẾT BỊ NÀY ĐÃ ĐƯỢC KHÓA TRÊN HỆ THỐNG.<br><span style="font-size:13px; font-weight:normal; color:#444; margin-top:8px; display:block;">Mỗi máy chỉ được phép nộp điểm duy nhất 1 lần để chống spam điểm giả.</span>
+        </div>`;
+    }
+
+    // ĐẾM NGƯỜI ONLINE REALTIME
+    function khoiTaoDemNguoiOnline() {
+        const channel = _supabase.channel('online-counter');
+        channel
+            .on('presence', { event: 'sync' }, () => {
+                document.getElementById("countOnline").innerText = Object.keys(channel.presenceState()).length;
+            })
+            .subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    await channel.track({ active: true });
+                }
+            });
+    }
+
+    // TẢI DỮ LIỆU
+    async function taiDuLieuXepHanhRealtime() {
+        try {
+            let { data, error } = await _supabase.from('nguyenvong_thi_sinh').select('id, ho_ten, nganh_chon, diem_xet_tuyen').order('diem_xet_tuyen', { ascending: false });
+            if (error) throw error;
+
+            document.getElementById("countRegistered").innerText = data.length;
+            const tbody = document.getElementById("danhSachThiSinh");
+            tbody.innerHTML = "";
+
+            if(data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#777;">Chưa có dữ liệu hồ sơ.</td></tr>`;
+                return;
+            }
+
+            data.forEach((ts, index) => {
+                let row = `<tr>
+                    <td><span class="rank-badge">#${index + 1}</span></td>
+                    <td style="font-weight: 600;">${ts.ho_ten}</td>
+                    <td style="color: #333; font-size:13px;">${ts.nganh_chon}</td>
+                    <td style="font-weight: bold; color: #0f52ba;">${ts.diem_xet_tuyen.toFixed(2)}</td>
+                    <td class="col-admin" style="display:${laQuanTriVien ? 'table-cell' : 'none'};">
+                        <button class="btn-xoa" onclick="xoaHoSoGiaDoi('${ts.id}', '${ts.ho_ten}')">Xóa</button>
+                    </td>
+                </tr>`;
+                tbody.innerHTML += row;
+            });
+        } catch (e) { console.error(e); }
+    }
+
+    // THẮT CHẶT QUY TRÌNH KIỂM TRA CHỐNG SPAM ĐIỂM
+    async function xuLyNopHoSoSieuBaoMat() {
+        const hoTen = document.getElementById('hoTen').value.trim();
+        const dinhDanh = document.getElementById('DinhDanh').value.trim();
+        const maNganh = document.getElementById('nganhChon').value;
+        const diemXetTuyen = parseFloat(document.getElementById('diemNhap').value);
+
+        // Lớp chặn 1: Kiểm tra rỗng và định dạng điểm số nghiêm ngặt
+        if (!hoTen || !dinhDanh || isNaN(diemXetTuyen) || diemXetTuyen < 0 || diemXetTuyen > 100) {
+            alert("❌ Dữ liệu không hợp lệ! Điểm số phải nằm trong khoảng từ 0.00 đến 100.00.");
+            return;
+        }
+
+        const diemSanNganh = danhSachNganh[maNganh].diemSan;
+        if (diemXetTuyen < diemSanNganh) {
+            alert(`❌ Từ chối! Điểm nộp (${diemXetTuyen}) thấp hơn điểm sàn quy định (${diemSanNganh}).`);
+            return;
+        }
+
+        // Hiện hộp thoại cảnh báo độc quyền nghiêm ngặt
+        const quyetDinh = confirm(`⚠️ CẢNH BÁO BẢO MẬT HỒ SƠ:\n\n- Họ tên: ${hoTen}\n- Ngành chọn: ${danimSachNganh[maNganh].ten}\n- Điểm số: ${diemXetTuyen}\n\nSau khi bấm OK, thiết bị này sẽ bị khóa vĩnh viễn và không thể chỉnh sửa điểm. Bạn chắc chắn điểm này là thật?`);
+        if (!quyetDinh) return;
+
+        // Lớp chặn 2: Khóa nút ngay lập tức để chống spam click chuột
+        const btn = document.getElementById("btnSubmit");
+        btn.disabled = true;
+        btn.innerText = "ĐANG THẨM ĐỊNH CHỐNG SPAM...";
+
+        try {
+            // Lớp chặn 3: Kiểm tra chéo trùng lặp trực tiếp từ Server Database
+            const { data: kiemTraTrung } = await _supabase.from('nguyenvong_thi_sinh').select('id').eq('sdt', dinhDanh);
+            if (kiemTraTrung && kiemTraTrung.length > 0) {
+                alert("❌ LỖI: Mã định danh này đã nộp hồ sơ trước đó. Hệ thống tự động hủy lệnh gửi!");
+                btn.disabled = false;
+                btn.innerText = "XÁC NHẬN NỘP HỒ SƠ";
+                return;
+            }
+
+            // Tiến hành ghi nhận vào database
+            const { error } = await _supabase.from('nguyenvong_thi_sinh').insert([
+                { ho_ten: hoTen, sdt: dinhDanh, nganh_chon: danhSachNganh[maNganh].ten, diem_xet_tuyen: diemXetTuyen }
+            ]);
+
+            if (error) throw error;
+
+            // Kích hoạt khóa thiết bị tại chỗ bằng LocalStorage
+            localStorage.setItem("da_khoa_ho_so_he_thong", "true");
+            alert("🎉 Hệ thống xác thực thành công. Hồ sơ hợp lệ của bạn đã có tên trên bảng xếp hạng!");
+            taiDuLieuXepHanhRealtime();
+            niemPhongForm();
+
+        } catch (err) {
+            alert("Lỗi kết nối máy chủ: " + err.message);
+            btn.disabled = false;
+            btn.innerText = "XÁC NHẬN NỘP HỒ SƠ";
+        }
+    }
+
+    // ======= KHU VỰC ADMIN DỌN RÁC =======
+    function moQuyenQuanTri() {
+        const pass = prompt("Nhập mật mã quản trị viên:");
+        if (pass === "admin123") {
+            laQuanTriVien = true;
+            alert("🔓 Quyền quản trị tối cao đã kích hoạt. Bạn có thể xóa các điểm số nghi ngờ fake.");
+            document.querySelectorAll('.col-admin').forEach(el => el.style.display = 'table-cell');
+            taiDuLieuXepHanhRealtime();
+        } else {
+            alert("Sai mật khẩu!");
+        }
+    }
+
+    async function xoaHoSoGiaDoi(id, ten) {
+        if (confirm(`Bạn muốn loại bỏ hồ sơ giả mạo của thí sinh [${ten}]?`)) {
+            const { error } = await _supabase.from('nguyenvong_thi_sinh').delete().eq('id', id);
+            if (!error) {
+                alert("Đã xóa hoàn toàn dữ liệu fake.");
+                taiDuLieuXepHanhRealtime();
+            }
+        }
+    }
+</script>
+
+</body>
+</html>
